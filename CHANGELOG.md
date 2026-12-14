@@ -5,9 +5,9 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-13
 
-Covers API 1.42. Every 0.2.0 exported symbol still exists. Check before upgrading:
+Covers API 1.42. Every 0.2.0 function, method and type still exists (`apidiff` against v0.2.0 lists only the changes below). Check before upgrading:
 
 - `VerifyWebhook` and `WebhookHandler` now reject a delivery without `x-wi-signature-v2` (every current delivery has it). Only a receiver behind something that strips that header needs `VerifyOptions{AllowLegacySignature: true}`, which gives up replay protection. An empty secret never verifies.
 - Webhook payload types follow what the server sends: `QuotedMessage` is `{ID, Participant}` (the `From` and `Text` fields were never sent and are gone), and `IncomingMessage.From` is never sent (it stays, deprecated: use `Sender`). The `qr` event payload is `QREvent{Code}`: the field is `code`.
@@ -15,6 +15,8 @@ Covers API 1.42. Every 0.2.0 exported symbol still exists. Check before upgradin
 - Routes outside `/sessions/{id}` send the session as `?session_id=`, not the `x-instance` header.
 - A session ID is percent-encoded as one path segment. An empty 2xx body is no longer a decode error.
 - `Quoted` is sent as `replyTo`, the contract field; the deprecated `quoted` field is no longer sent.
+- `Error`, `IncomingMessage` and the image, video, document and sticker send params gained slice or map fields, so they are no longer comparable with `==`.
+- `Webhooks.Create` without a secret generates one (64 hex characters from `crypto/rand`), so that webhook's deliveries are signed. Store the returned `Secret`.
 
 ### Added
 - Interactive sends: `SendButtons`, `SendCta` (`url`, `copy` and `call` buttons via `CtaURL`/`CtaCopy`/`CtaCall`, `CtaImage`/`CtaVideo`/`CtaDocument` header) and `SendList`

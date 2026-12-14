@@ -91,8 +91,11 @@ func TestSendText_quotedAndMentions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cap.body["quoted"] != "quoted-id" {
-		t.Errorf("quoted = %v", cap.body["quoted"])
+	if cap.body["replyTo"] != "quoted-id" {
+		t.Errorf("replyTo = %v", cap.body["replyTo"])
+	}
+	if _, ok := cap.body["quoted"]; ok {
+		t.Error("deprecated quoted must not be sent")
 	}
 	mentions, ok := cap.body["mentions"].([]any)
 	if !ok || len(mentions) != 1 {

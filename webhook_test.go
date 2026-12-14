@@ -109,11 +109,7 @@ func TestParseEvent_valid(t *testing.T) {
 }
 
 func TestParseEvent_allEventTypes(t *testing.T) {
-	types := []EventType{
-		EventMessage, EventMessageSent, EventMessageDeleted,
-		EventMessageReaction, EventConnected, EventDisconnected,
-		EventQR, EventCallIncoming, EventCallAccepted, EventCallRejected,
-	}
+	types := append(WebhookEvents(), EventMessageDeleted, EventCallIncoming, EventCallAccepted, EventCallRejected, "some.future.event")
 	for _, et := range types {
 		t.Run(string(et), func(t *testing.T) {
 			body := fmt.Appendf(nil, `{"event":%q,"session_id":"s","data":{},"timestamp":"2026-09-03T00:00:00Z"}`, et)
@@ -150,7 +146,6 @@ func TestParseEvent_emptyObject(t *testing.T) {
 
 func TestWebhookHandler_valid(t *testing.T) {
 	body := []byte(`{"event":"message","session_id":"s","data":{},"timestamp":"2026-09-03T00:00:00Z"}`)
-	sig := generateSig(body, webhookSecret)
 
 	var called bool
 	var receivedEvent *Event
@@ -161,7 +156,7 @@ func TestWebhookHandler_valid(t *testing.T) {
 	})
 
 	req := httptest.NewRequest(http.MethodPost, "/webhook", bytes.NewReader(body))
-	req.Header.Set(signatureHeader, sig)
+	req.Header.Set(signatureV2Header, generateSigV2(body, webhookSecret, time.Now().Unix()))
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, req)
 
@@ -206,13 +201,12 @@ func TestWebhookHandler_missingSig(t *testing.T) {
 
 func TestWebhookHandler_handlerError(t *testing.T) {
 	body := []byte(`{"event":"message","session_id":"s","data":{},"timestamp":"2026-09-03T00:00:00Z"}`)
-	sig := generateSig(body, webhookSecret)
 	handler := WebhookHandler(webhookSecret, func(e *Event) error {
 		return fmt.Errorf("handler error")
 	})
 
 	req := httptest.NewRequest(http.MethodPost, "/webhook", bytes.NewReader(body))
-	req.Header.Set(signatureHeader, sig)
+	req.Header.Set(signatureV2Header, generateSigV2(body, webhookSecret, time.Now().Unix()))
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, req)
 
@@ -223,11 +217,10 @@ func TestWebhookHandler_handlerError(t *testing.T) {
 
 func TestWebhookHandler_invalidJSON(t *testing.T) {
 	body := []byte(`not-json`)
-	sig := generateSig(body, webhookSecret)
 	handler := WebhookHandler(webhookSecret, func(e *Event) error { return nil })
 
 	req := httptest.NewRequest(http.MethodPost, "/webhook", bytes.NewReader(body))
-	req.Header.Set(signatureHeader, sig)
+	req.Header.Set(signatureV2Header, generateSigV2(body, webhookSecret, time.Now().Unix()))
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, req)
 
@@ -327,14 +320,17 @@ func TestVerifyWebhook_malformedV2NeverFallsBack(t *testing.T) {
 	}
 }
 
-func TestVerifyWebhook_legacyFallback(t *testing.T) {
+func TestVerifyWebhook_legacyOnlyNeedsOptIn(t *testing.T) {
 	body := []byte(`{"event":"message"}`)
 	hd := http.Header{}
 	hd.Set("x-wi-signature", generateSig(body, webhookSecret))
-	if !VerifyWebhook(body, hd, webhookSecret, VerifyOptions{}) {
-		t.Error("legacy signature rejected when no v2 header")
+	if VerifyWebhook(body, hd, webhookSecret, VerifyOptions{}) {
+		t.Error("legacy-only delivery accepted by default: a captured one could be replayed")
 	}
-	if VerifyWebhook(body, http.Header{}, webhookSecret, VerifyOptions{}) {
+	if !VerifyWebhook(body, hd, webhookSecret, VerifyOptions{AllowLegacySignature: true}) {
+		t.Error("legacy signature rejected with AllowLegacySignature")
+	}
+	if VerifyWebhook(body, http.Header{}, webhookSecret, VerifyOptions{AllowLegacySignature: true}) {
 		t.Error("unsigned request accepted")
 	}
 }
